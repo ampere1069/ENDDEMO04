@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>感謝聆聽 | Thank You — GV61</title>
+
+  <!--
+    ╔══════════════════════════════════════════════════════════════╗
+    ║  GV61 — PRISMATIC RINGS                                      ║
+    ║  Design DNA                                                   ║
+    ║  ─────────────────────────────────────────────────────────── ║
+    ║  Concept : Mathematical concentric ring interference pattern  ║
+    ║            with RGB chromatic aberration — pure signal        ║
+    ║  Shader  : Vanilla WebGL port from 21st.dev Three.js          ║
+    ║            (lineWidth / fract / length / mod diagonal rings)  ║
+    ║  Palette : Shader-generated RGB prismatic on #000 black       ║
+    ║  Type CJK: Noto Sans TC weight 100 — ultra-thin (never used) ║
+    ║  Type LAT: Space Mono 400 italic — monospace / signal feel   ║
+    ║  GSAP    : scale 0→1 per char (ring expansion metaphor)       ║
+    ║            repeat:-1 infinite loop (permanent rule)           ║
+    ║  Skills  : gsap + frontend-design (UI/UX) + design-dna       ║
+    ╚══════════════════════════════════════════════════════════════╝
+  -->
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@100&family=Space+Mono:ital@1&display=swap" rel="stylesheet">
+
+  <!-- GSAP — fixed CDN (永久規則，禁止改動) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/gsap.min.js"></script>
+
+  <style>
+    /* ─── Design Tokens ─────────────────────────────────────── */
+    :root {
+      --ink:       #ffffff;
+      --ink-soft:  rgba(255, 255, 255, 0.62);
+      --ink-dim:   rgba(255, 255, 255, 0.22);
+      --font-cjk:  'Noto Sans TC', sans-serif;
+      --font-lat:  'Space Mono', monospace;
+    }
+
+    /* ─── Reset ─────────────────────────────────────────────── */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      -webkit-font-smoothing:  antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* ─── WebGL Canvas ───────────────────────────────────────── */
+    #gl {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      display: block;
+    }
+
+    /* ─── Center vignette — ensures text readability ─────────── */
+    /*     (rings converge at center; this dark lens guarantees   */
+    /*      minimum contrast without killing the ring visuals)    */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(
+          ellipse 68% 58% at 50% 50%,
+          rgba(0, 0, 0, 0.68)  0%,
+          rgba(0, 0, 0, 0.28) 42%,
+          transparent          72%
+        );
+    }
+
+    /* ─── Main stage ────────────────────────────────────────── */
+    main {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(1.5rem, 5vw, 5rem);
+      text-align: center;
+    }
+
+    /* ─── Chinese characters ─────────────────────────────────── */
+    .title-row {
+      display: flex;
+      gap: clamp(0.01em, 0.2vw, 0.05em);
+      justify-content: center;
+      align-items: baseline;
+      margin-bottom: clamp(2rem, 5vh, 4.2rem);
+    }
+
+    .char {
+      display: inline-block;
+      font-family: var(--font-cjk);
+      font-weight: 100;
+      font-size: clamp(4.8rem, 18.5vw, 17rem);
+      line-height: 0.9;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+      /* GSAP will set scale:0, autoAlpha:0 on init */
+      transform-origin: center center;
+    }
+
+    /* ─── Hairline separator ─────────────────────────────────── */
+    .hairline {
+      width: clamp(48px, 9vw, 136px);
+      height: 1px;
+      background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(255, 255, 255, 0.45) 30%,
+        rgba(255, 255, 255, 0.45) 70%,
+        transparent
+      );
+      margin: 0 auto clamp(2rem, 5vh, 4.2rem);
+      transform-origin: center;
+    }
+
+    /* ─── English sub-title ──────────────────────────────────── */
+    .en-title {
+      font-family: var(--font-lat);
+      font-style: italic;
+      font-weight: 400;
+      font-size: clamp(0.88rem, 2.0vw, 1.8rem);
+      letter-spacing: 0.06em;
+      color: var(--ink-soft);
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    /* ─── Footer badge ───────────────────────────────────────── */
+    .footer-label {
+      position: absolute;
+      bottom: clamp(1.2rem, 3vh, 2.6rem);
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-family: var(--font-lat);
+      font-style: italic;
+      font-size: clamp(0.44rem, 0.62vw, 0.56rem);
+      letter-spacing: 0.34em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+    }
+
+    /* ─── Accessibility: reduced motion ──────────────────────── */
+    @media (prefers-reduced-motion: reduce) {
+      .char, .hairline, .en-title, .footer-label {
+        opacity:         1 !important;
+        visibility:      visible !important;
+        transform:       none !important;
+        letter-spacing:  inherit !important;
+      }
+    }
+
+    /* ─── Mobile touch-up ────────────────────────────────────── */
+    @media (max-width: 480px) {
+      .title-row { gap: 0.01em; }
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <main>
+    <div class="title-row" role="heading" aria-level="1" aria-label="感謝聆聽">
+      <span class="char" aria-hidden="true">感</span>
+      <span class="char" aria-hidden="true">謝</span>
+      <span class="char" aria-hidden="true">聆</span>
+      <span class="char" aria-hidden="true">聽</span>
+    </div>
+    <div class="hairline" aria-hidden="true"></div>
+    <p class="en-title" lang="en">Thank You</p>
+    <p class="footer-label" aria-hidden="true">2026 &nbsp;&middot;&nbsp; Presentation</p>
+  </main>
+
+
+  <script>
+    /* ════════════════════════════════════════════════════════════════
+       PRISMATIC RINGS — Vanilla WebGL Shader
+       ─────────────────────────────────────────────────────────────
+       Ported from 21st.dev Three.js component to pure vanilla WebGL.
+
+       Original Three.js fragment shader (exact logic preserved):
+         color[j] += lineWidth*float(i*i) / abs(
+           fract(t - 0.01*float(j) + float(i)*0.01)*5.0
+           - length(uv)
+           + mod(uv.x+uv.y, 0.2)
+         );
+
+       Port changes:
+         - Vertex: THREE.js "position" attr → "a_position" attribute vec2
+         - gl_Position: vec4(position, 1.0) → vec4(a_position, 0.0, 1.0)
+         - Uniforms: resolution (vec2 pixels), time (float frame-counter)
+         - time increments by 0.05 per frame (matches original frameloop)
+
+       Zero runtime requests — pure JS math.
+    ════════════════════════════════════════════════════════════════ */
+    (function initWebGL() {
+
+      var canvas = document.getElementById("gl");
+      var gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+      if (!gl) {
+        canvas.style.background = "#000";
+        return;
+      }
+
+      /* ── Vertex shader ─────────────────────────────────────── */
+      var VERT_SRC = [
+        "attribute vec2 a_position;",
+        "void main() {",
+        "  gl_Position = vec4(a_position, 0.0, 1.0);",
+        "}"
+      ].join("\n");
+
+      /* ── Fragment shader (exact port from 21st.dev component) ─ */
+      var FRAG_SRC = [
+        "#define TWO_PI 6.2831853072",
+        "#define PI 3.14159265359",
+        "precision highp float;",
+        "uniform vec2  resolution;",
+        "uniform float time;",
+        "void main(void) {",
+        "  vec2 uv = (gl_FragCoord.xy * 2.0 - resolution.xy) / min(resolution.x, resolution.y);",
+        "  float t = time * 0.05;",
+        "  float lineWidth = 0.002;",
+        "  vec3 color = vec3(0.0);",
+        "  for (int j = 0; j < 3; j++) {",
+        "    for (int i = 0; i < 5; i++) {",
+        "      color[j] += lineWidth * float(i * i) / abs(",
+        "        fract(t - 0.01 * float(j) + float(i) * 0.01) * 5.0",
+        "        - length(uv)",
+        "        + mod(uv.x + uv.y, 0.2)",
+        "      );",
+        "    }",
+        "  }",
+        "  gl_FragColor = vec4(color[0], color[1], color[2], 1.0);",
+        "}"
+      ].join("\n");
+
+      /* ── Compile & link ─────────────────────────────────────── */
+      function compile(type, src) {
+        var shader = gl.createShader(type);
+        gl.shaderSource(shader, src);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          gl.deleteShader(shader);
+          return null;
+        }
+        return shader;
+      }
+
+      var prog = gl.createProgram();
+      var vs = compile(gl.VERTEX_SHADER,   VERT_SRC);
+      var fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+      if (!vs || !fs) return;
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+      gl.useProgram(prog);
+
+      /* ── Full-screen quad (TRIANGLE_STRIP) ─────────────────── */
+      var quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1,  1, -1,  -1, 1,  1, 1]),
+        gl.STATIC_DRAW
+      );
+      var aPos = gl.getAttribLocation(prog, "a_position");
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+      /* ── Uniform locations ──────────────────────────────────── */
+      var uRes  = gl.getUniformLocation(prog, "resolution");
+      var uTime = gl.getUniformLocation(prog, "time");
+
+      /* ── Resize handler ─────────────────────────────────────── */
+      function resize() {
+        var dpr = window.devicePixelRatio || 1;
+        canvas.width  = Math.round(window.innerWidth  * dpr);
+        canvas.height = Math.round(window.innerHeight * dpr);
+        canvas.style.width  = window.innerWidth  + "px";
+        canvas.style.height = window.innerHeight + "px";
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.uniform2f(uRes, canvas.width, canvas.height);
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      /* ── Render loop — time += 0.05/frame (matches original) ── */
+      var shaderTime = 1.0;
+      (function loop() {
+        shaderTime += 0.05;
+        gl.uniform1f(uTime, shaderTime);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        requestAnimationFrame(loop);
+      })();
+
+    })();
+
+
+    /* ════════════════════════════════════════════════════════════════
+       GSAP — GV61 Prismatic Rings  ·  INFINITE LOOP (repeat: -1)
+       ─────────────────────────────────────────────────────────────
+       Animation metaphor: each character "expands from a point"
+       (scale 0→1 with back.out ease) — mirrors the concentric
+       rings expanding outward from the center of the shader.
+
+       Four-phase timeline:
+         Phase 1  Reveal   — chars scale in, hairline grows, en-title
+         Phase 2  Hold     — 4.2 s static display
+         Phase 3  Fade-out — elements dissolve + scale slightly down
+         Phase 4  Reset    — instant .set() restores initial states
+                             → timeline repeats from Phase 1
+    ════════════════════════════════════════════════════════════════ */
+    function reveal() {
+      if (window._gv61started) return;
+      window._gv61started = true;
+
+      /* Initial hidden states */
+      gsap.set(".char",         { scale: 0, autoAlpha: 0, transformOrigin: "center center" });
+      gsap.set(".hairline",     { scaleX: 0, autoAlpha: 0, transformOrigin: "center" });
+      gsap.set(".en-title",     { autoAlpha: 0, letterSpacing: "0.06em" });
+      gsap.set(".footer-label", { autoAlpha: 0 });
+
+      /* Build infinite-loop timeline */
+      var tl = gsap.timeline({ repeat: -1, defaults: { ease: "expo.out" } });
+
+      tl
+        /* ── Phase 1: Reveal ────────────────────────────────── */
+        .to(".char", {
+          scale:      1,
+          autoAlpha:  1,
+          duration:   0.92,
+          stagger:    0.14,
+          ease:       "back.out(1.35)"
+        })
+        .to(".hairline", {
+          scaleX:    1,
+          autoAlpha: 1,
+          duration:  0.78,
+          ease:      "power3.inOut"
+        }, "-=0.44")
+        .to(".en-title", {
+          autoAlpha:     1,
+          letterSpacing: "0.52em",
+          duration:      1.05,
+          ease:          "power3.out"
+        }, "-=0.48")
+        .to(".footer-label", {
+          autoAlpha: 1,
+          duration:  0.82
+        }, "-=0.52")
+
+        /* ── Phase 2: Hold ──────────────────────────────────── */
+        .to({}, { duration: 4.2 })
+
+        /* ── Phase 3: Fade-out ──────────────────────────────── */
+        .to([".char", ".hairline", ".en-title", ".footer-label"], {
+          autoAlpha: 0,
+          scale:     0.93,
+          duration:  0.92,
+          ease:      "power2.in",
+          stagger:   0.04
+        })
+
+        /* ── Pause before reset ─────────────────────────────── */
+        .to({}, { duration: 0.80 })
+
+        /* ── Phase 4: Reset (invisible; next loop starts here) ─ */
+        .set(".char",         { scale: 0, autoAlpha: 0 })
+        .set(".hairline",     { scaleX: 0, autoAlpha: 0 })
+        .set(".en-title",     { autoAlpha: 0, letterSpacing: "0.06em" })
+        .set(".footer-label", { autoAlpha: 0 });
+    }
+
+    /* ── Double-trigger guard (GitHub Pages race condition fix) ── */
+    if (document.readyState === "complete") {
+      reveal();
+    } else {
+      window.addEventListener("load", reveal, { once: true });
+      setTimeout(reveal, 1800);
+    }
+
+  </script>
+</body>
+</html>
